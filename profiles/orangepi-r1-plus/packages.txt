@@ -1,0 +1,4 @@
+# 香橙派 Orange Pi R1 Plus 设备专用软件包。
+
+kmod-usb-net-rtl8152
+wpad-openssl

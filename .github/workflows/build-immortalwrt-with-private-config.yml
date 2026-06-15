@@ -1,0 +1,103 @@
+name: 编译 ImmortalWrt 固件（支持私有配置仓库）
+
+on:
+  workflow_dispatch:
+    inputs:
+      immortalwrt_version:
+        description: "ImmortalWrt 版本或引用"
+        required: true
+        default: "openwrt-25.12"
+        type: choice
+        options:
+          - openwrt-25.12
+          - v25.12.0-rc2
+          - master
+          - custom
+
+      custom_ref:
+        description: "当 immortalwrt_version 选择 custom 时填写分支、tag 或 commit"
+        required: false
+        default: ""
+        type: string
+
+      profile:
+        description: "构建 profile"
+        required: true
+        default: "orangepi-r1-plus"
+        type: choice
+        options:
+          - orangepi-r1-plus
+          - x86-64
+
+      custom_config_repo:
+        description: "私有 OpenWrt 配置仓库 URL；留空则使用本地 files/"
+        required: false
+        type: string
+        default: ""
+
+      custom_config_branch:
+        description: "私有配置仓库的分支、tag 或引用"
+        required: false
+        type: string
+        default: "main"
+
+      custom_config_required:
+        description: "私有配置仓库拉取失败时是否终止构建"
+        required: true
+        default: false
+        type: boolean
+
+      extra_feeds:
+        description: "可选：额外 feed 行，每行一个 src-git 条目"
+        required: false
+        type: string
+
+      extra_packages:
+        description: "可选：额外软件包；前缀 - 表示禁用软件包"
+        required: false
+        type: string
+
+      extra_config:
+        description: "可选：追加到 profile 之后的原始 .config 片段"
+        required: false
+        type: string
+
+      upload_packages:
+        description: "是否同时上传 bin/packages 目录"
+        required: true
+        default: false
+        type: boolean
+
+      verbose_fallback:
+        description: "构建失败后是否使用 make -j1 V=s 重试并输出详细日志"
+        required: true
+        default: true
+        type: boolean
+
+      enable_bbrv3:
+        description: "是否应用内置 BBRv3 补丁；关闭后使用 ImmortalWrt 默认 BBR"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-immortalwrt.yml
+    with:
+      immortalwrt_version: ${{ inputs.immortalwrt_version }}
+      custom_ref: ${{ inputs.custom_ref }}
+      profile: ${{ inputs.profile }}
+      custom_config_repo: ${{ inputs.custom_config_repo }}
+      custom_config_branch: ${{ inputs.custom_config_branch }}
+      custom_config_required: ${{ inputs.custom_config_required }}
+      extra_feeds: ${{ inputs.extra_feeds }}
+      extra_packages: ${{ inputs.extra_packages }}
+      extra_config: ${{ inputs.extra_config }}
+      upload_packages: ${{ inputs.upload_packages }}
+      verbose_fallback: ${{ inputs.verbose_fallback }}
+      enable_bbrv3: ${{ inputs.enable_bbrv3 }}
+    secrets:
+      CUSTOM_CONFIG_TOKEN: ${{ secrets.CUSTOM_CONFIG_TOKEN }}

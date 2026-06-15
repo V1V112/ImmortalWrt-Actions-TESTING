@@ -1,0 +1,355 @@
+name: 编译 ImmortalWrt 固件
+
+on:
+  workflow_dispatch:
+    inputs:
+      immortalwrt_version:
+        description: "ImmortalWrt 版本或引用"
+        required: true
+        default: "openwrt-25.12"
+        type: choice
+        options:
+          - openwrt-25.12
+          - v25.12.0-rc2
+          - master
+          - custom
+
+      custom_ref:
+        description: "当 immortalwrt_version 选择 custom 时填写分支、tag 或 commit"
+        required: false
+        default: ""
+        type: string
+
+      profile:
+        description: "构建 profile"
+        required: true
+        default: "orangepi-r1-plus"
+        type: choice
+        options:
+          - orangepi-r1-plus
+          - x86-64
+
+      custom_config_repo:
+        description: "可选：私有 OpenWrt 配置仓库 URL；留空则使用本地 files/"
+        required: false
+        default: ""
+        type: string
+
+      custom_config_branch:
+        description: "私有配置仓库的分支、tag 或引用"
+        required: false
+        default: "main"
+        type: string
+
+      custom_config_required:
+        description: "私有配置仓库拉取失败时是否终止构建"
+        required: true
+        default: false
+        type: boolean
+
+      extra_feeds:
+        description: "可选：额外 feed 行，每行一个 src-git 条目"
+        required: false
+        type: string
+
+      extra_packages:
+        description: "可选：额外软件包；前缀 - 表示禁用软件包"
+        required: false
+        type: string
+
+      extra_config:
+        description: "可选：追加到 profile 之后的原始 .config 片段"
+        required: false
+        type: string
+
+      upload_packages:
+        description: "是否同时上传 bin/packages 目录"
+        required: true
+        default: false
+        type: boolean
+
+      verbose_fallback:
+        description: "构建失败后是否使用 make -j1 V=s 重试并输出详细日志"
+        required: true
+        default: true
+        type: boolean
+
+      enable_bbrv3:
+        description: "是否应用内置 BBRv3 补丁；关闭后使用 ImmortalWrt 默认 BBR"
+        required: true
+        default: true
+        type: boolean
+
+  workflow_call:
+    inputs:
+      immortalwrt_version:
+        required: false
+        type: string
+        default: "openwrt-25.12"
+      custom_ref:
+        required: false
+        type: string
+        default: ""
+      profile:
+        required: false
+        type: string
+        default: "orangepi-r1-plus"
+      custom_config_repo:
+        required: false
+        type: string
+        default: ""
+      custom_config_branch:
+        required: false
+        type: string
+        default: "main"
+      custom_config_required:
+        required: false
+        type: boolean
+        default: false
+      extra_feeds:
+        required: false
+        type: string
+        default: ""
+      extra_packages:
+        required: false
+        type: string
+        default: ""
+      extra_config:
+        required: false
+        type: string
+        default: ""
+      upload_packages:
+        required: false
+        type: boolean
+        default: false
+      verbose_fallback:
+        required: false
+        type: boolean
+        default: true
+      enable_bbrv3:
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      CUSTOM_CONFIG_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  REPO_URL: https://github.com/immortalwrt/immortalwrt.git
+  OPENWRT_DIR: ${{ github.workspace }}/workdir/immortalwrt
+  PROJECT_DIR: ${{ github.workspace }}
+  PROFILE: ${{ inputs.profile }}
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    name: 编译 ${{ inputs.profile }} / ${{ inputs.immortalwrt_version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: 拉取当前项目
+        uses: actions/checkout@v4
+
+      - name: 校验 profile
+        run: |
+          set -eu
+          profile_dir="$PROJECT_DIR/profiles/$PROFILE"
+          test -d "$profile_dir" || {
+            echo "未知 profile：$PROFILE"
+            echo "支持的 profile："
+            find "$PROJECT_DIR/profiles" -mindepth 1 -maxdepth 1 -type d ! -name common -printf '  - %f\n' | sort
+            exit 1
+          }
+          echo "当前 profile：$PROFILE"
+          grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|PROFILE)=' "$profile_dir/target.config"
+
+      - name: 解析 ImmortalWrt 引用
+        id: resolve_ref
+        env:
+          IMMORTALWRT_VERSION: ${{ inputs.immortalwrt_version }}
+          IMMORTALWRT_CUSTOM_REF: ${{ inputs.custom_ref }}
+        run: |
+          set -eu
+
+          if [ "$IMMORTALWRT_VERSION" = "custom" ]; then
+            if [ -z "${IMMORTALWRT_CUSTOM_REF:-}" ]; then
+              echo "当 immortalwrt_version 选择 custom 时，必须填写 custom_ref。"
+              exit 1
+            fi
+            ref="$IMMORTALWRT_CUSTOM_REF"
+          else
+            ref="$IMMORTALWRT_VERSION"
+          fi
+
+          safe_ref="${ref//\//-}"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "safe_ref=$safe_ref" >> "$GITHUB_OUTPUT"
+          echo "已解析 ImmortalWrt 引用：$ref"
+
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+          docker system prune -af || true
+          df -h
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-setuptools \
+            python3-pyelftools rsync swig unzip zlib1g-dev file wget curl ccache \
+            libelf-dev dwarves zstd zip tar xz-utils jq
+
+      - name: 拉取 ImmortalWrt 源码
+        env:
+          IMMORTALWRT_REF: ${{ steps.resolve_ref.outputs.ref }}
+        run: |
+          mkdir -p "$(dirname "$OPENWRT_DIR")"
+          git init "$OPENWRT_DIR"
+          cd "$OPENWRT_DIR"
+          git remote add origin "$REPO_URL"
+          git fetch --depth=1 origin "$IMMORTALWRT_REF"
+          git checkout --detach FETCH_HEAD
+          git log --oneline -1
+
+      - name: 恢复源码下载缓存
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OPENWRT_DIR }}/dl
+          key: immortalwrt-dl-${{ steps.resolve_ref.outputs.safe_ref }}-${{ hashFiles('feeds/*.feeds', 'feeds/package-sources.conf') }}
+          restore-keys: |
+            immortalwrt-dl-${{ steps.resolve_ref.outputs.safe_ref }}-
+            immortalwrt-dl-
+
+      - name: 恢复 ccache 缓存
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OPENWRT_DIR }}/.ccache
+          key: immortalwrt-ccache-${{ steps.resolve_ref.outputs.safe_ref }}-${{ inputs.profile }}-${{ hashFiles('profiles/**', 'configs/**', 'feeds/**', 'scripts/**', 'patches/**', 'local-packages/**', 'files/**') }}
+          restore-keys: |
+            immortalwrt-ccache-${{ steps.resolve_ref.outputs.safe_ref }}-${{ inputs.profile }}-
+            immortalwrt-ccache-${{ steps.resolve_ref.outputs.safe_ref }}-
+
+      - name: 准备 feeds 和软件包源码
+        env:
+          EXTRA_FEEDS: ${{ inputs.extra_feeds }}
+        run: |
+          chmod +x scripts/*.sh
+          scripts/add-feeds.sh "$OPENWRT_DIR"
+          cd "$OPENWRT_DIR"
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          cd "$PROJECT_DIR"
+          scripts/prepare-packages.sh "$OPENWRT_DIR"
+          scripts/apply-compile-optimizations.sh "$OPENWRT_DIR"
+
+      - name: 应用内核补丁
+        run: |
+          profile_dir="$PROJECT_DIR/profiles/$PROFILE"
+          if [ "${{ inputs.enable_bbrv3 }}" = "true" ]; then
+            scripts/stage-bbrv3-patches.sh "$OPENWRT_DIR" "$profile_dir"
+          else
+            echo "已禁用内置 BBRv3 补丁，将使用 ImmortalWrt 默认 BBR。"
+          fi
+          scripts/stage-kernel-patches.sh "$OPENWRT_DIR" "$profile_dir"
+
+      - name: 显示补丁应用后的 BBR 版本
+        run: |
+          profile_dir="$PROJECT_DIR/profiles/$PROFILE"
+          export BBR_VERSION_PHASE="补丁应用后的 BBR 版本"
+          if [ "${{ inputs.enable_bbrv3 }}" = "true" ]; then
+            export BBR_VERSION_SOURCE_MODE="patch"
+          else
+            export BBR_VERSION_SOURCE_MODE="auto"
+            export BBR_VERSION_FALLBACK="1"
+            export BBR_VERSION_FALLBACK_SOURCE="ImmortalWrt 默认 tcp_bbr.c"
+          fi
+          export BBR_VERSION_RECORD_FILE="$OPENWRT_DIR/.bbr-version.before"
+          scripts/show-bbr-version.sh "$OPENWRT_DIR" "$profile_dir"
+
+      - name: 准备 rootfs overlay
+        env:
+          CUSTOM_CONFIG_REPO_URL: ${{ inputs.custom_config_repo }}
+          CUSTOM_CONFIG_BRANCH: ${{ inputs.custom_config_branch }}
+          CUSTOM_CONFIG_REQUIRED: ${{ inputs.custom_config_required }}
+          CUSTOM_CONFIG_TOKEN: ${{ secrets.CUSTOM_CONFIG_TOKEN }}
+          OVERLAY_BIN_ARCH: ${{ inputs.profile == 'x86-64' && 'x86_64' || 'arm64' }}
+        run: |
+          chmod +x scripts/prepare-overlay.sh
+          scripts/prepare-overlay.sh "$OPENWRT_DIR"
+
+      - name: 生成 .config
+        env:
+          EXTRA_PACKAGES: ${{ inputs.extra_packages }}
+          EXTRA_CONFIG: ${{ inputs.extra_config }}
+        run: |
+          profile_dir="$PROJECT_DIR/profiles/$PROFILE"
+          scripts/generate-config.sh "$OPENWRT_DIR" "$profile_dir"
+          cd "$OPENWRT_DIR"
+          make defconfig
+          grep -E 'CONFIG_TARGET_(rockchip|x86)|CONFIG_TARGET_PROFILE|CONFIG_TARGET_ROOTFS|CONFIG_TARGET_IMAGES_GZIP|CONFIG_GRUB|CONFIG_(VDI|VMDK|VHDX)_IMAGES|CONFIG_LUCI_LANG_zh_Hans|CONFIG_KERNEL_(DEBUG_INFO|DEBUG_INFO_BTF|BPF_EVENTS|CGROUPS|CGROUP_BPF|XDP_SOCKETS)|CONFIG_PACKAGE_(luci|luci-base|luci-i18n-base-zh-cn|momo|luci-app-momo|luci-theme-argon|luci-app-argon-config|ttyd|luci-app-ttyd|qmodem|luci-app-qmodem-next|bpftool|kmod-tcp-bbr|kmod-sched|kmod-nft-tproxy|kmod-usb-serial-option|kmod-usb-net-rtl8152|kmod-e1000e|kmod-igb|kmod-ixgbe|kmod-i40e|kmod-r8125|kmod-r8169)' .config || true
+          if ! grep -qx 'CONFIG_LUCI_LANG_zh_Hans=y' .config; then
+            echo "错误：make defconfig 后 CONFIG_LUCI_LANG_zh_Hans 未启用。"
+            exit 1
+          fi
+          if ! grep -qx 'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y' .config; then
+            echo "错误：启用 CONFIG_LUCI_LANG_zh_Hans 后 luci-i18n-base-zh-cn 未被选中。"
+            exit 1
+          fi
+
+      - name: 下载源码包
+        run: |
+          cd "$OPENWRT_DIR"
+          make download -j"$(nproc)" || make download -j1 V=s
+
+      - name: 编译固件
+        env:
+          VERBOSE_FALLBACK: ${{ inputs.verbose_fallback }}
+        run: |
+          cd "$OPENWRT_DIR"
+          if ! make -j"$(nproc)"; then
+            if [ "$VERBOSE_FALLBACK" = "true" ]; then
+              make -j1 V=s
+            else
+              exit 1
+            fi
+          fi
+
+      - name: 显示固件编译后的 BBR 版本
+        run: |
+          profile_dir="$PROJECT_DIR/profiles/$PROFILE"
+          export BBR_VERSION_PHASE="固件编译后的 BBR 版本"
+          export BBR_VERSION_SOURCE_MODE="source"
+          if [ "${{ inputs.enable_bbrv3 }}" != "true" ]; then
+            export BBR_VERSION_FALLBACK="1"
+            export BBR_VERSION_FALLBACK_SOURCE="ImmortalWrt 默认 tcp_bbr.c"
+          fi
+          export BBR_VERSION_EXPECT_FILE="$OPENWRT_DIR/.bbr-version.before"
+          scripts/show-bbr-version.sh "$OPENWRT_DIR" "$profile_dir"
+
+      - name: 收集构建产物
+        env:
+          SAFE_REF: ${{ steps.resolve_ref.outputs.safe_ref }}
+        run: |
+          out="$PROJECT_DIR/artifacts/immortalwrt-${SAFE_REF}-${PROFILE}"
+          mkdir -p "$out/targets"
+          cp "$OPENWRT_DIR/.config" "$out/config.build"
+          rsync -a "$OPENWRT_DIR/bin/targets/" "$out/targets/"
+          if [ "${{ inputs.upload_packages }}" = "true" ] && [ -d "$OPENWRT_DIR/bin/packages" ]; then
+            mkdir -p "$out/packages"
+            rsync -a "$OPENWRT_DIR/bin/packages/" "$out/packages/"
+          fi
+          find "$out" -type f \( -name "*.buildinfo" -o -name "*.manifest" -o -name "sha256sums" -o -name "*.json" \) | sort || true
+
+      - name: 上传固件
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-${{ github.run_number }}-${{ inputs.profile }}-${{ steps.resolve_ref.outputs.safe_ref }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

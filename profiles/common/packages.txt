@@ -1,0 +1,102 @@
+# 所有 profile 共用的软件包。
+
+# LuCI Web 管理界面
+luci
+luci-base
+luci-ssl
+luci-compat
+luci-i18n-base-zh-cn
+
+# 主题
+luci-theme-argon
+luci-app-argon-config
+luci-i18n-argon-config-zh-cn
+luci-theme-aurora
+luci-app-aurora-config
+luci-i18n-aurora-config-zh-cn
+luci-theme-material3
+
+# Firewall4 / nftables 防火墙
+firewall4
+nftables-json
+kmod-nft-core
+kmod-nft-nat
+kmod-nft-fib
+kmod-nft-offload
+kmod-nft-socket
+kmod-nft-tproxy
+kmod-inet-diag
+
+# TCP 拥塞控制和队列管理
+kmod-tcp-bbr
+kmod-sched
+kmod-sched-core
+kmod-sched-bpf
+kmod-ifb
+kmod-tun
+bpftool
+
+# 网页终端和常用系统工具
+ttyd
+luci-app-ttyd
+curl
+wget-ssl
+ca-bundle
+ca-certificates
+ip-full
+tc-full
+openssh-sftp-server
+ethtool
+htop
+nano
+vim
+usbutils
+pciutils
+
+# USB 存储和网络支持
+kmod-usb-core
+kmod-usb2
+kmod-usb3
+kmod-usb-storage
+block-mount
+kmod-usb-net
+
+# 通用 Modem 支持。不内置特定厂商 WebUI 或内核设备 ID 补丁。
+qmodem
+sms-forwarder-next
+luci-app-qmodem-next
+luci-i18n-qmodem-next-zh-cn
+kmod-usb-serial
+kmod-usb-serial-option
+kmod-usb-serial-wwan
+kmod-usb-serial-qualcomm
+kmod-usb-acm
+kmod-usb-wdm
+kmod-usb-net-qmi-wwan
+kmod-usb-net-cdc-mbim
+kmod-usb-net-cdc-ncm
+kmod-usb-net-huawei-cdc-ncm
+kmod-usb-net-rndis
+kmod-usb-net-cdc-ether
+uqmi
+umbim
+comgt
+comgt-ncm
+wwan
+luci-proto-qmi
+luci-proto-mbim
+
+# 代理 / DNS
+momo
+luci-app-momo
+luci-i18n-momo-zh-cn
+smartdns
+smartdns-ui
+luci-app-smartdns
+luci-i18n-smartdns-zh-cn
+mosdns
+luci-app-mosdns
+luci-i18n-mosdns-zh-cn
+v2ray-geoip
+v2ray-geosite
+v2dat
