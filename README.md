@@ -7,6 +7,8 @@
 
 旧设备专用内容已经移除，包括旧 profile、设备树散热曲线补丁、指定 5G 模块 USB 识别补丁、对应 WebUI/AT 本地包，以及相关默认软件包。
 
+默认软件包不再安装 QModem、QMI、MBIM、WWAN 等 5G Modem 上网组件；如需临时启用，请在 workflow 的 `extra_packages` 中手动追加。
+
 ## 使用方式
 
 1. 进入 GitHub 仓库的 `Actions` 页面。

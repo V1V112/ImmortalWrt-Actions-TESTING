@@ -292,7 +292,7 @@ jobs:
           scripts/generate-config.sh "$OPENWRT_DIR" "$profile_dir"
           cd "$OPENWRT_DIR"
           make defconfig
-          grep -E 'CONFIG_TARGET_(rockchip|x86)|CONFIG_TARGET_PROFILE|CONFIG_TARGET_ROOTFS|CONFIG_TARGET_IMAGES_GZIP|CONFIG_GRUB|CONFIG_(VDI|VMDK|VHDX)_IMAGES|CONFIG_LUCI_LANG_zh_Hans|CONFIG_KERNEL_(DEBUG_INFO|DEBUG_INFO_BTF|BPF_EVENTS|CGROUPS|CGROUP_BPF|XDP_SOCKETS)|CONFIG_PACKAGE_(luci|luci-base|luci-i18n-base-zh-cn|momo|luci-app-momo|luci-theme-argon|luci-app-argon-config|ttyd|luci-app-ttyd|qmodem|luci-app-qmodem-next|bpftool|kmod-tcp-bbr|kmod-sched|kmod-nft-tproxy|kmod-usb-serial-option|kmod-usb-net-rtl8152|kmod-e1000e|kmod-igb|kmod-ixgbe|kmod-i40e|kmod-r8125|kmod-r8169)' .config || true
+          grep -E 'CONFIG_TARGET_(rockchip|x86)|CONFIG_TARGET_PROFILE|CONFIG_TARGET_ROOTFS|CONFIG_TARGET_IMAGES_GZIP|CONFIG_GRUB|CONFIG_(VDI|VMDK|VHDX)_IMAGES|CONFIG_LUCI_LANG_zh_Hans|CONFIG_KERNEL_(DEBUG_INFO|DEBUG_INFO_BTF|BPF_EVENTS|CGROUPS|CGROUP_BPF|XDP_SOCKETS)|CONFIG_PACKAGE_(luci|luci-base|luci-i18n-base-zh-cn|momo|luci-app-momo|luci-theme-argon|luci-app-argon-config|ttyd|luci-app-ttyd|bpftool|kmod-tcp-bbr|kmod-sched|kmod-nft-tproxy|kmod-usb-net-rtl8152|kmod-e1000e|kmod-igb|kmod-ixgbe|kmod-i40e|kmod-r8125|kmod-r8169)' .config || true
           if ! grep -qx 'CONFIG_LUCI_LANG_zh_Hans=y' .config; then
             echo "错误：make defconfig 后 CONFIG_LUCI_LANG_zh_Hans 未启用。"
             exit 1
