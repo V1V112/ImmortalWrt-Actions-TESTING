@@ -6,6 +6,12 @@
   build-immortalwrt-with-private-config.yml
 configs/
   custom.config
+docs/
+  BBRV3.md
+  FILE-MANIFEST.md
+  MAINTENANCE.md
+  PRIVATE-OVERLAY.md
+  QUICK-START.md
 feeds/
   custom.feeds
   package-sources.conf

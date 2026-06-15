@@ -81,7 +81,16 @@ patches/kernel/bbrv3/
 
 ## 私有 Overlay
 
-`files/` 会被复制进 ImmortalWrt 源码树，作为 rootfs overlay。也可以使用 `编译 ImmortalWrt 固件（支持私有配置仓库）` workflow 从私有仓库拉取 overlay。
+`files/` 会被复制进 ImmortalWrt 源码树，作为 rootfs overlay。需要隐藏网络配置、初始化脚本或自用配置时，可以使用 `编译 ImmortalWrt 固件（支持私有配置仓库）` workflow 从私有仓库拉取 overlay。
+
+最小使用流程：
+
+1. 新建私有仓库，并把 rootfs 文件放到仓库的 `files/` 目录，例如 `files/etc/uci-defaults/99-custom`。
+2. 在当前编译仓库的 GitHub Actions secrets 中添加 `CUSTOM_CONFIG_TOKEN`，token 需要能读取该私有仓库。
+3. 运行 `编译 ImmortalWrt 固件（支持私有配置仓库）`。
+4. 填写 `custom_config_repo`、`custom_config_branch`，建议把 `custom_config_required` 设为 `true`。
+
+详细目录结构、参数和 `/usr/bin` 多架构二进制处理规则见 `docs/PRIVATE-OVERLAY.md`。
 
 ## 常用维护入口
 
